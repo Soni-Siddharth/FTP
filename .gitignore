@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environment
+ftp/
+
+# Build artifacts
+build/
+dist/
+installer_output/
+
+# Local runtime data (contains real customer info - never commit)
+kitchen.db
+kitchen.db.*.bak
+device_id.txt
+Receipts/
+Order_*_Receipt.txt
+Tiffin_Invoice_*.txt
+
+# Local Claude Code tool config
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
