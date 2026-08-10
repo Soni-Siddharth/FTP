@@ -1551,7 +1551,7 @@ class TiffinFrame(ctk.CTkFrame):
             if row:
                 now = database.now_iso()
                 cursor.execute("UPDATE tiffin_logs SET deleted_at = ?, updated_at = ? WHERE id = ?", (now, now, row[0]))
-                database.record_change(cursor, 'tiffin_logs', row[0], 'DELETE', {'id': row[0], 'deleted_at': now})
+                database.record_change(cursor, 'tiffin_logs', row[0], 'DELETE', database.row_as_dict(cursor, 'tiffin_logs', row[0]))
         else:
             if row:
                 cursor.execute("UPDATE tiffin_logs SET quantity = ? WHERE id = ?", (new_qty, row[0]))

@@ -176,6 +176,22 @@ def _parse_dt(value):
 async def apply_change(conn, entity_type: str, operation: str, payload: dict):
     if entity_type not in TABLE_COLUMNS:
         return
+
+    if operation == "DELETE":
+        # DELETE payloads may only carry {id, deleted_at, updated_at} rather
+        # than the full row - never run the full-column upsert for these,
+        # since a fresh INSERT with the other columns NULL would violate
+        # NOT NULL constraints, and an UPDATE would blank out real data.
+        # Just touch the tombstone columns, guarded by last-write-wins, and
+        # do nothing if the row doesn't exist locally yet.
+        updated_at = _parse_dt(payload.get("updated_at")) or _parse_dt(payload.get("deleted_at"))
+        deleted_at = _parse_dt(payload.get("deleted_at"))
+        await conn.execute(f"""
+            UPDATE {entity_type} SET deleted_at = $1, updated_at = $2
+            WHERE id = $3 AND $2 >= updated_at
+        """, deleted_at, updated_at, payload.get("id"))
+        return
+
     cols = TABLE_COLUMNS[entity_type]
     values = [
         _parse_dt(payload.get(c)) if c in TIMESTAMP_COLUMNS else payload.get(c)

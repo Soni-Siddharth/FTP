@@ -23,9 +23,24 @@ TABLE_COLUMNS = {
 }
 
 
-def _apply_change_locally(cursor, entity_type, payload):
+def _apply_change_locally(cursor, entity_type, operation, payload):
     if entity_type not in TABLE_COLUMNS:
         return
+
+    if operation == "DELETE":
+        # DELETE payloads may only carry {id, deleted_at, updated_at} rather
+        # than the full row - applying it through the full-column upsert
+        # below would overwrite name/category/etc with NULL. Just touch the
+        # tombstone columns, guarded by last-write-wins; no-op if the row
+        # doesn't exist locally.
+        updated_at = payload.get("updated_at") or payload.get("deleted_at")
+        deleted_at = payload.get("deleted_at")
+        cursor.execute(f"""
+            UPDATE {entity_type} SET deleted_at = ?, updated_at = ?
+            WHERE id = ? AND ? >= updated_at
+        """, (deleted_at, updated_at, payload.get("id"), updated_at))
+        return
+
     cols = TABLE_COLUMNS[entity_type]
     placeholders = ", ".join("?" for _ in cols)
     col_list = ", ".join(cols)
@@ -128,7 +143,7 @@ class SyncWorker:
                     payload = json.loads(change["payload"])
                 except (json.JSONDecodeError, TypeError):
                     continue
-                _apply_change_locally(cursor, change["entity_type"], payload)
+                _apply_change_locally(cursor, change["entity_type"], change["operation"], payload)
 
             cursor.execute("""
                 INSERT INTO sync_state (key, value) VALUES ('last_seq', ?)

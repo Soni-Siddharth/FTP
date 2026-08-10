@@ -557,7 +557,7 @@ class ItemsFrame(ctk.CTkFrame):
             cursor = conn.cursor()
             now = database.now_iso()
             cursor.execute("UPDATE items SET deleted_at = ?, updated_at = ? WHERE id = ?", (now, now, item_id))
-            database.record_change(cursor, 'items', item_id, 'DELETE', {'id': item_id, 'deleted_at': now})
+            database.record_change(cursor, 'items', item_id, 'DELETE', database.row_as_dict(cursor, 'items', item_id))
             conn.commit()
             conn.close()
             self.load_items()
