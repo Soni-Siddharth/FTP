@@ -144,9 +144,19 @@ class PushRequest(BaseModel):
     changes: List[SyncChange]
 
 
+TIMESTAMP_COLUMNS = {"updated_at", "deleted_at"}
+
+
 def _upsert_sql(table: str) -> str:
     cols = TABLE_COLUMNS[table]
-    placeholders = ", ".join(f"${i + 1}" for i in range(len(cols)))
+    # SQLite sends updated_at/deleted_at as plain date strings (not Python
+    # datetime objects), and asyncpg won't implicitly coerce a str into a
+    # timestamptz bind parameter. Casting the placeholder itself makes
+    # Postgres treat the incoming value as text and parse it server-side.
+    placeholders = ", ".join(
+        f"${i + 1}::timestamptz" if c in TIMESTAMP_COLUMNS else f"${i + 1}"
+        for i, c in enumerate(cols)
+    )
     col_list = ", ".join(cols)
     update_set = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols if c != "id")
     return f"""
