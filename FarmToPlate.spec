@@ -5,8 +5,8 @@ a = Analysis(
     ['app.py'],
     pathex=[],
     binaries=[],
-    datas=[('ftp.ico', '.'), ('ftp.jpeg', '.'), ('kitchen.db', '.')],
-    hiddenimports=[],
+    datas=[('ftp.ico', '.'), ('ftp.jpeg', '.')],
+    hiddenimports=['requests'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -42,4 +42,5 @@ coll = COLLECT(
     upx=True,
     upx_exclude=[],
     name='FarmToPlate',
+    contents_directory='.',
 )

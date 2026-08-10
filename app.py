@@ -306,7 +306,11 @@ from PIL import Image
 import database
 
 if getattr(sys, "frozen", False):
-    BASE_DIR = os.path.dirname(sys.executable)
+    # Bundled read-only assets (icon, logo) live inside PyInstaller's
+    # extraction dir (sys._MEIPASS), not next to the .exe - the writable
+    # runtime files (kitchen.db, device_id.txt) still live next to the
+    # .exe and are handled separately by database.py's own BASE_DIR.
+    BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 from pos_frame import POSFrame
