@@ -1,5 +1,6 @@
 import json
 import os
+from datetime import datetime
 
 import asyncpg
 from fastapi import FastAPI, HTTPException
@@ -149,14 +150,7 @@ TIMESTAMP_COLUMNS = {"updated_at", "deleted_at"}
 
 def _upsert_sql(table: str) -> str:
     cols = TABLE_COLUMNS[table]
-    # SQLite sends updated_at/deleted_at as plain date strings (not Python
-    # datetime objects), and asyncpg won't implicitly coerce a str into a
-    # timestamptz bind parameter. Casting the placeholder itself makes
-    # Postgres treat the incoming value as text and parse it server-side.
-    placeholders = ", ".join(
-        f"${i + 1}::timestamptz" if c in TIMESTAMP_COLUMNS else f"${i + 1}"
-        for i, c in enumerate(cols)
-    )
+    placeholders = ", ".join(f"${i + 1}" for i in range(len(cols)))
     col_list = ", ".join(cols)
     update_set = ", ".join(f"{c} = EXCLUDED.{c}" for c in cols if c != "id")
     return f"""
@@ -167,11 +161,26 @@ def _upsert_sql(table: str) -> str:
     """
 
 
+def _parse_dt(value):
+    # asyncpg requires an actual datetime object for timestamptz columns -
+    # an explicit ::timestamptz cast on the placeholder does NOT help,
+    # because Postgres still resolves the parameter's type to timestamptz
+    # rather than falling back to text. SQLite sends plain date strings
+    # (both "YYYY-MM-DD HH:MM:SS" and full ISO8601 with a "T" and offset),
+    # both of which datetime.fromisoformat handles natively on Python 3.11+.
+    if value is None or isinstance(value, datetime):
+        return value
+    return datetime.fromisoformat(value)
+
+
 async def apply_change(conn, entity_type: str, operation: str, payload: dict):
     if entity_type not in TABLE_COLUMNS:
         return
     cols = TABLE_COLUMNS[entity_type]
-    values = [payload.get(c) for c in cols]
+    values = [
+        _parse_dt(payload.get(c)) if c in TIMESTAMP_COLUMNS else payload.get(c)
+        for c in cols
+    ]
     await conn.execute(_upsert_sql(entity_type), *values)
 
 
