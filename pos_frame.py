@@ -793,12 +793,10 @@ class POSFrame(ctk.CTkFrame):
         self.left_container.grid(row=0, column=0, padx=(0, 10), pady=0, sticky="nsew")
         self.left_container.grid_columnconfigure(0, weight=1)
         self.left_container.grid_rowconfigure(0, weight=0)  # Customer Details
-        self.left_container.grid_rowconfigure(1, weight=0)  # Search Bar
-        self.left_container.grid_rowconfigure(2, weight=0)  # Category Bar
-        self.left_container.grid_rowconfigure(3, weight=1)  # Item Grid + ID List
+        self.left_container.grid_rowconfigure(1, weight=0)  # Category Bar
+        self.left_container.grid_rowconfigure(2, weight=1)  # Item Grid
 
         self.setup_customer_details()
-        self.setup_search_bar()
         self.setup_categories()
         self.setup_item_grid()
 
@@ -849,31 +847,9 @@ class POSFrame(ctk.CTkFrame):
         self.cust_address = ctk.CTkEntry(cust_frame, placeholder_text="Address / Table No", height=34, corner_radius=8, fg_color="#f8fafc", border_color="#cbd5e1")
         self.cust_address.grid(row=1, column=2, padx=8, pady=(2, 10), sticky="ew")
 
-    def setup_search_bar(self):
-        search_frame = ctk.CTkFrame(self.left_container, fg_color="transparent")
-        search_frame.grid(row=1, column=0, pady=(0, 10), sticky="ew")
-        search_frame.grid_columnconfigure(0, weight=1)
-
-        self.search_entry = ctk.CTkEntry(
-            search_frame, placeholder_text="🔍 Search item by ID or name...",
-            height=36, corner_radius=8, fg_color="#ffffff", border_color="#cbd5e1"
-        )
-        self.search_entry.grid(row=0, column=0, sticky="ew")
-        self.search_entry.bind("<KeyRelease>", lambda e: self.load_items())
-
-        ctk.CTkButton(
-            search_frame, text="Clear", width=60, height=36, corner_radius=8,
-            fg_color="#ffffff", text_color="#64748b", border_width=1, border_color="#cbd5e1",
-            hover_color="#f1f5f9", command=self.clear_search
-        ).grid(row=0, column=1, padx=(8, 0))
-
-    def clear_search(self):
-        self.search_entry.delete(0, 'end')
-        self.load_items()
-
     def setup_categories(self):
         self.cat_frame = ctk.CTkScrollableFrame(self.left_container, orientation="horizontal", height=45, fg_color="transparent")
-        self.cat_frame.grid(row=2, column=0, pady=(0, 10), sticky="ew")
+        self.cat_frame.grid(row=1, column=0, pady=(0, 10), sticky="ew")
 
         self.selected_category = "All"
         self.cat_buttons = {}
@@ -902,45 +878,13 @@ class POSFrame(ctk.CTkFrame):
 
     def setup_item_grid(self):
         self.item_area = ctk.CTkFrame(self.left_container, fg_color="transparent")
-        self.item_area.grid(row=3, column=0, sticky="nsew")
-        self.item_area.grid_columnconfigure(0, weight=3)
-        self.item_area.grid_columnconfigure(1, weight=0, minsize=170)
+        self.item_area.grid(row=2, column=0, sticky="nsew")
+        self.item_area.grid_columnconfigure(0, weight=1)
         self.item_area.grid_rowconfigure(0, weight=1)
 
         self.grid_scroll = ctk.CTkScrollableFrame(self.item_area, fg_color="transparent")
-        self.grid_scroll.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        self.grid_scroll.grid(row=0, column=0, sticky="nsew")
 
-        self.id_list_scroll = ctk.CTkScrollableFrame(
-            self.item_area, fg_color="#ffffff", corner_radius=12,
-            border_width=1, border_color="#e2e8f0", label_text="All Item IDs"
-        )
-        self.id_list_scroll.grid(row=0, column=1, sticky="nsew")
-
-        self.load_items()
-
-    def refresh_id_list(self):
-        for widget in self.id_list_scroll.winfo_children():
-            widget.destroy()
-
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        cursor = conn.cursor()
-        cursor.execute("SELECT id, name FROM items WHERE deleted_at IS NULL ORDER BY name")
-        all_items = cursor.fetchall()
-        conn.close()
-
-        for item in all_items:
-            ctk.CTkButton(
-                self.id_list_scroll, text=f"#{item['id']}  {item['name']}",
-                anchor="w", height=26, corner_radius=6,
-                fg_color="transparent", text_color="#334155", hover_color="#f1f5f9",
-                font=ctk.CTkFont(size=11),
-                command=lambda i=item['id']: self.jump_to_item(i)
-            ).pack(fill="x", padx=4, pady=1)
-
-    def jump_to_item(self, item_id):
-        self.search_entry.delete(0, 'end')
-        self.search_entry.insert(0, str(item_id))
         self.load_items()
 
     def load_items(self):
@@ -956,19 +900,8 @@ class POSFrame(ctk.CTkFrame):
         else:
             cursor.execute("SELECT * FROM items WHERE category = ? AND deleted_at IS NULL ORDER BY name", (self.selected_category,))
 
-        all_items = [dict(row) for row in cursor.fetchall()]
+        items = [dict(row) for row in cursor.fetchall()]
         conn.close()
-
-        search_term = self.search_entry.get().strip().lower() if hasattr(self, "search_entry") else ""
-        if search_term:
-            if search_term.isdigit():
-                items = [i for i in all_items if str(i['id']) == search_term]
-                if not items:
-                    items = [i for i in all_items if search_term in str(i['id']) or search_term in i['name'].lower()]
-            else:
-                items = [i for i in all_items if search_term in i['name'].lower()]
-        else:
-            items = all_items
 
         # Fixed 2-column wide layout for proper spacing
         num_columns = 2
@@ -1033,8 +966,6 @@ class POSFrame(ctk.CTkFrame):
                     fg_color="#1b4332", hover_color="#2d6a4f", font=ctk.CTkFont(size=12, weight="bold"),
                     command=lambda i=item: self.add_to_cart(i, 'Single')
                 ).pack(side="right")
-
-        self.refresh_id_list()
 
     def setup_cart(self):
         ctk.CTkLabel(self.right_container, text="Current Order Cart", font=ctk.CTkFont(size=16, weight="bold"), text_color="#0f172a").grid(row=0, column=0, padx=16, pady=(16, 8), sticky="w")

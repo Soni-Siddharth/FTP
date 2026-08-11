@@ -3,7 +3,8 @@ import os
 from datetime import datetime
 
 import asyncpg
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import List, Optional
 
@@ -15,6 +16,13 @@ if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
 pool: Optional[asyncpg.Pool] = None
+
+# Bump LATEST_VERSION (env var, no redeploy needed) each time a new
+# installer is published to server/releases/. Clients compare this against
+# their own bundled version.py to decide whether to show "Update Available".
+LATEST_VERSION = os.environ.get("LATEST_VERSION", "1.0.1")
+RELEASES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "releases")
+INSTALLER_FILENAME = "FarmToPlate_Setup.exe"
 
 TABLE_COLUMNS = {
     "items": ["id", "name", "category", "image_path", "price_full", "price_half",
@@ -251,3 +259,19 @@ async def pull_changes(device_id: str, last_seq: int = 0):
         max_seq = max(max_seq, r["seq"])
 
     return {"changes": changes, "new_seq": max_seq}
+
+
+@app.get("/api/v1/version")
+async def get_version(request: Request):
+    return {
+        "latest_version": LATEST_VERSION,
+        "download_url": str(request.base_url) + "api/v1/download/latest",
+    }
+
+
+@app.get("/api/v1/download/latest")
+async def download_latest():
+    installer_path = os.path.join(RELEASES_DIR, INSTALLER_FILENAME)
+    if not os.path.exists(installer_path):
+        raise HTTPException(status_code=404, detail="No installer published yet")
+    return FileResponse(installer_path, media_type="application/octet-stream", filename=INSTALLER_FILENAME)

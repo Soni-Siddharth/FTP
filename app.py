@@ -301,9 +301,16 @@
 import customtkinter as ctk
 import sqlite3
 import os
+import subprocess
 import sys
+import tempfile
+import threading
+from tkinter import messagebox
 from PIL import Image
 import database
+import requests
+import sync_config
+from version import APP_VERSION
 
 if getattr(sys, "frozen", False):
     # Bundled read-only assets (icon, logo) live inside PyInstaller's
@@ -408,6 +415,23 @@ class CloudKitchenApp(ctk.CTk):
         self.btn_items = self.create_nav_button("🍲  Menu Items", "ITEMS", row=3)
         self.btn_tiffin = self.create_nav_button("🍱  Tiffin Services", "TIFFIN", row=4)
 
+        # Update Footer
+        update_footer = ctk.CTkFrame(self.sidebar_frame, fg_color="transparent")
+        update_footer.grid(row=7, column=0, padx=15, pady=(0, 15), sticky="ew")
+
+        ctk.CTkLabel(
+            update_footer, text=f"Version {APP_VERSION}",
+            font=ctk.CTkFont(size=10), text_color="#94a3b8"
+        ).pack(anchor="w", pady=(0, 4))
+
+        self.btn_update = ctk.CTkButton(
+            update_footer, text="Check for Updates", height=32, corner_radius=8,
+            fg_color="transparent", text_color="#526156", hover_color="#f1f5f9",
+            border_width=1, border_color="#e2e8f0", font=ctk.CTkFont(size=12),
+            command=self.check_for_updates
+        )
+        self.btn_update.pack(fill="x")
+
     def create_nav_button(self, text, frame_key, row):
         btn = ctk.CTkButton(
             self.sidebar_frame, text=text, font=ctk.CTkFont(size=13, weight="bold"),
@@ -462,6 +486,75 @@ class CloudKitchenApp(ctk.CTk):
     def on_closing(self):
         self.sync_engine.stop()
         self.destroy()
+
+    def check_for_updates(self):
+        self.btn_update.configure(text="Checking...", state="disabled")
+        threading.Thread(target=self._check_for_updates_worker, daemon=True).start()
+
+    def _check_for_updates_worker(self):
+        try:
+            resp = requests.get(f"{sync_config.SYNC_SERVER_URL}/api/v1/version", timeout=15)
+            resp.raise_for_status()
+            data = resp.json()
+            latest_version = data["latest_version"]
+            download_url = data["download_url"]
+        except Exception as e:
+            self.after(0, lambda: self._update_check_failed(str(e)))
+            return
+
+        if _version_tuple(latest_version) > _version_tuple(APP_VERSION):
+            self.after(0, lambda: self._update_available(latest_version, download_url))
+        else:
+            self.after(0, self._up_to_date)
+
+    def _update_check_failed(self, error):
+        self.btn_update.configure(text="Check for Updates", state="normal")
+        messagebox.showerror("Update Check Failed", f"Could not check for updates:\n{error}")
+
+    def _up_to_date(self):
+        self.btn_update.configure(text="Check for Updates", state="normal")
+        messagebox.showinfo("Up to Date", f"You're running the latest version ({APP_VERSION}).")
+
+    def _update_available(self, latest_version, download_url):
+        self.btn_update.configure(text="Check for Updates", state="normal")
+        if messagebox.askyesno(
+            "Update Available",
+            f"Version {latest_version} is available (you have {APP_VERSION}).\n\n"
+            "Update now? The app will close and reopen automatically."
+        ):
+            self.btn_update.configure(text="Downloading...", state="disabled")
+            threading.Thread(target=self._download_and_install, args=(download_url,), daemon=True).start()
+
+    def _download_and_install(self, download_url):
+        try:
+            installer_path = os.path.join(tempfile.gettempdir(), "FarmToPlate_Setup.exe")
+            with requests.get(download_url, stream=True, timeout=120) as r:
+                r.raise_for_status()
+                with open(installer_path, "wb") as f:
+                    for chunk in r.iter_content(chunk_size=1024 * 256):
+                        f.write(chunk)
+        except Exception as e:
+            self.after(0, lambda: self._update_check_failed(str(e)))
+            return
+
+        self.after(0, lambda: self._launch_installer_and_exit(installer_path))
+
+    def _launch_installer_and_exit(self, installer_path):
+        # Give this process a moment to fully exit (releasing its file
+        # locks) before the installer tries to overwrite FarmToPlate.exe.
+        subprocess.Popen(
+            f'cmd /c timeout /t 2 /nobreak >nul && "{installer_path}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART',
+            shell=True, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        self.on_closing()
+
+
+def _version_tuple(v):
+    try:
+        return tuple(int(p) for p in v.strip().split("."))
+    except ValueError:
+        return (0,)
+
 
 if __name__ == "__main__":
     app = CloudKitchenApp()
