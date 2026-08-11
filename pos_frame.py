@@ -902,46 +902,50 @@ class POSFrame(ctk.CTkFrame):
         items = [dict(row) for row in cursor.fetchall()]
         conn.close()
 
-        # Fixed 2-column wide layout for proper spacing
-        num_columns = 2
-        self.grid_scroll.grid_columnconfigure((0, 1), weight=1, minsize=220)
+        # Fixed 3-column layout, every card the same size regardless of
+        # content (pricing type, image presence, title length).
+        num_columns = 3
+        CARD_HEIGHT = 270
+        IMG_HEIGHT = 90
+        for col in range(num_columns):
+            self.grid_scroll.grid_columnconfigure(col, weight=1, minsize=200)
 
         if not items:
             ctk.CTkLabel(
                 self.grid_scroll, text="No matching items found.",
                 font=ctk.CTkFont(size=13), text_color="#94a3b8"
-            ).grid(row=0, column=0, columnspan=2, pady=30)
+            ).grid(row=0, column=0, columnspan=num_columns, pady=30)
 
         for idx, item in enumerate(items):
             r, c = idx // num_columns, idx % num_columns
 
-            card = ctk.CTkFrame(self.grid_scroll, corner_radius=12, fg_color="#ffffff", border_width=1, border_color="#e2e8f0")
+            card = ctk.CTkFrame(self.grid_scroll, corner_radius=12, height=CARD_HEIGHT, fg_color="#ffffff", border_width=1, border_color="#e2e8f0")
             card.grid(row=r, column=c, padx=6, pady=6, sticky="nsew")
+            card.pack_propagate(False)
 
-            ctk.CTkLabel(
-                card, text=f"ID #{item['id']}", font=ctk.CTkFont(size=10, weight="bold"), text_color="#94a3b8"
-            ).pack(anchor="e", padx=8, pady=(6, 0))
-
-            img_label = ctk.CTkLabel(card, text="", height=110, fg_color="#f8fafc", corner_radius=8)
-            img_label.pack(fill="x", padx=8, pady=(4, 4))
+            img_label = ctk.CTkLabel(card, text="", height=IMG_HEIGHT, fg_color="#f8fafc", corner_radius=8)
+            img_label.pack(fill="x", padx=8, pady=(8, 4))
 
             if item['image_path']:
                 abs_path = os.path.join(os.path.dirname(self.db_path), item['image_path'])
                 if os.path.exists(abs_path):
                     try:
                         img = Image.open(abs_path)
-                        img.thumbnail((200, 110))
-                        ctk_img = ctk.CTkImage(light_image=img, size=(200, 110))
+                        img.thumbnail((200, IMG_HEIGHT))
+                        ctk_img = ctk.CTkImage(light_image=img, size=(200, IMG_HEIGHT))
                         img_label.configure(image=ctk_img)
                         img_label._image = ctk_img
                     except Exception:
                         pass
 
-            title_lbl = ctk.CTkLabel(card, text=item['name'], font=ctk.CTkFont(size=13, weight="bold"), text_color="#1e293b")
-            title_lbl.pack(anchor="w", padx=10, pady=(2, 4))
+            title_lbl = ctk.CTkLabel(
+                card, text=item['name'], font=ctk.CTkFont(size=12, weight="bold"), text_color="#1e293b",
+                wraplength=170, justify="left", anchor="nw"
+            )
+            title_lbl.pack(fill="both", expand=True, anchor="nw", padx=10, pady=(2, 4))
 
             btn_frame = ctk.CTkFrame(card, fg_color="transparent")
-            btn_frame.pack(fill="x", padx=8, pady=(0, 8))
+            btn_frame.pack(side="bottom", fill="x", padx=8, pady=(0, 8))
 
             if item['has_half_price']:
                 btn_frame.grid_columnconfigure((0, 1), weight=1)

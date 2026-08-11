@@ -4,7 +4,7 @@ from datetime import datetime
 
 import asyncpg
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from typing import List, Optional
 
@@ -20,7 +20,7 @@ pool: Optional[asyncpg.Pool] = None
 # Bump LATEST_VERSION (env var, no redeploy needed) each time a new
 # installer is published to server/releases/. Clients compare this against
 # their own bundled version.py to decide whether to show "Update Available".
-LATEST_VERSION = os.environ.get("LATEST_VERSION", "1.0.3")
+LATEST_VERSION = os.environ.get("LATEST_VERSION", "1.0.4")
 RELEASES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "releases")
 INSTALLER_FILENAME = "FarmToPlate_Setup.exe"
 
@@ -117,6 +117,14 @@ CREATE TABLE IF NOT EXISTS global_change_log (
     origin_device_id TEXT NOT NULL,
     payload JSONB NOT NULL,
     created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS item_images (
+    item_id TEXT PRIMARY KEY,
+    filename TEXT,
+    content_type TEXT,
+    data BYTEA NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 """
 
@@ -275,3 +283,41 @@ async def download_latest():
     if not os.path.exists(installer_path):
         raise HTTPException(status_code=404, detail="No installer published yet")
     return FileResponse(installer_path, media_type="application/octet-stream", filename=INSTALLER_FILENAME)
+
+
+@app.post("/api/v1/images/{item_id}")
+async def upload_image(item_id: str, request: Request, filename: str = ""):
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Server not ready")
+
+    data = await request.body()
+    if not data:
+        raise HTTPException(status_code=400, detail="Empty image body")
+    content_type = request.headers.get("content-type", "application/octet-stream")
+
+    async with pool.acquire() as conn:
+        await conn.execute("""
+            INSERT INTO item_images (item_id, filename, content_type, data, updated_at)
+            VALUES ($1, $2, $3, $4, NOW())
+            ON CONFLICT (item_id) DO UPDATE SET
+                filename = EXCLUDED.filename,
+                content_type = EXCLUDED.content_type,
+                data = EXCLUDED.data,
+                updated_at = NOW()
+        """, item_id, filename, content_type, data)
+
+    return {"status": "ok"}
+
+
+@app.get("/api/v1/images/{item_id}")
+async def download_image(item_id: str):
+    if pool is None:
+        raise HTTPException(status_code=503, detail="Server not ready")
+
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT content_type, data FROM item_images WHERE item_id = $1", item_id)
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="No image for this item")
+
+    return Response(content=bytes(row["data"]), media_type=row["content_type"] or "application/octet-stream")

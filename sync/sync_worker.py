@@ -1,4 +1,6 @@
 import json
+import mimetypes
+import os
 import threading
 import time
 
@@ -61,6 +63,10 @@ class SyncWorker:
         self.device_id = database.DEVICE_ID
         self.running = False
         self.thread = None
+        # Item ids whose image has been confirmed uploaded this run - avoids
+        # re-uploading the same file every cycle. Reset on app restart, which
+        # just means one harmless re-upload per image, not a correctness issue.
+        self._uploaded_images = set()
 
     def start(self):
         if self.running:
@@ -77,6 +83,7 @@ class SyncWorker:
             try:
                 self.push_local_changes()
                 self.pull_remote_changes()
+                self.push_local_images()
             except requests.RequestException as e:
                 print(f"[SyncWorker] Network error: {e}")
             except Exception as e:
@@ -118,6 +125,54 @@ class SyncWorker:
         finally:
             conn.close()
 
+    def push_local_images(self):
+        conn = database.get_connection()
+        cursor = conn.cursor()
+        try:
+            cursor.execute("SELECT id, image_path FROM items WHERE image_path IS NOT NULL AND deleted_at IS NULL")
+            rows = cursor.fetchall()
+        finally:
+            conn.close()
+
+        for item_id, image_path in rows:
+            if item_id in self._uploaded_images:
+                continue
+            abs_path = os.path.join(database.BASE_DIR, image_path)
+            if not os.path.exists(abs_path):
+                continue
+            try:
+                with open(abs_path, "rb") as f:
+                    data = f.read()
+                content_type = mimetypes.guess_type(abs_path)[0] or "application/octet-stream"
+                resp = requests.post(
+                    f"{self.server_url}/api/v1/images/{item_id}",
+                    params={"filename": os.path.basename(abs_path)},
+                    data=data,
+                    headers={"Content-Type": content_type},
+                    timeout=30,
+                )
+                if resp.status_code == 200:
+                    self._uploaded_images.add(item_id)
+            except requests.RequestException:
+                pass
+
+    def _download_missing_image(self, item_id, image_path):
+        if not image_path:
+            return
+        abs_path = os.path.join(database.BASE_DIR, image_path)
+        if os.path.exists(abs_path):
+            self._uploaded_images.add(item_id)
+            return
+        try:
+            resp = requests.get(f"{self.server_url}/api/v1/images/{item_id}", timeout=30)
+            if resp.status_code == 200:
+                os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+                with open(abs_path, "wb") as f:
+                    f.write(resp.content)
+                self._uploaded_images.add(item_id)
+        except requests.RequestException:
+            pass
+
     def pull_remote_changes(self):
         conn = database.get_connection()
         cursor = conn.cursor()
@@ -144,6 +199,8 @@ class SyncWorker:
                 except (json.JSONDecodeError, TypeError):
                     continue
                 _apply_change_locally(cursor, change["entity_type"], change["operation"], payload)
+                if change["entity_type"] == "items" and change["operation"] != "DELETE" and payload.get("image_path"):
+                    self._download_missing_image(change["entity_id"], payload["image_path"])
 
             cursor.execute("""
                 INSERT INTO sync_state (key, value) VALUES ('last_seq', ?)
