@@ -372,7 +372,7 @@ class ItemsFrame(ctk.CTkFrame):
         self.name_entry.pack(fill="x", padx=20, pady=(0, 10))
 
         ctk.CTkLabel(self.form_frame, text="Category", font=ctk.CTkFont(size=11, weight="bold"), text_color="#64748b").pack(anchor="w", padx=20, pady=(4, 2))
-        categories = ["Indian Bread", "Main Course", "Paratha", "Starter", "Dessert", "Beverage"]
+        categories = ["Parathas", "Indian Bread", "Rice", "Main Course", "Snacks", "Combo", "Veg Thali"]
         self.category_combo = ctk.CTkComboBox(self.form_frame, values=categories, height=38, corner_radius=10, fg_color="#f8fafc", border_color="#cbd5e1")
         self.category_combo.pack(fill="x", padx=20, pady=(0, 10))
 
@@ -416,7 +416,7 @@ class ItemsFrame(ctk.CTkFrame):
         self.search_entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
         self.search_entry.bind("<KeyRelease>", lambda e: self.load_items())
 
-        self.category_filter = ctk.CTkComboBox(search_container, values=["All Categories", "Indian Bread", "Main Course", "Paratha", "Starter", "Dessert", "Beverage"], height=38, corner_radius=10, fg_color="#f8fafc", border_color="#cbd5e1", command=lambda v: self.load_items())
+        self.category_filter = ctk.CTkComboBox(search_container, values=["All Categories", "Parathas", "Indian Bread", "Rice", "Main Course", "Snacks", "Combo", "Veg Thali"], height=38, corner_radius=10, fg_color="#f8fafc", border_color="#cbd5e1", command=lambda v: self.load_items())
         self.category_filter.pack(side="right")
 
         self.scroll_frame = ctk.CTkScrollableFrame(self.list_frame, fg_color="transparent")

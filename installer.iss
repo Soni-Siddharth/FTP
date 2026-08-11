@@ -1,5 +1,5 @@
 #define MyAppName "Farm To Plate"
-#define MyAppVersion "1.0.1"
+#define MyAppVersion "1.0.2"
 #define MyAppPublisher "Farm To Plate"
 #define MyAppExeName "FarmToPlate.exe"
 

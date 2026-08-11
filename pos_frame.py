@@ -854,7 +854,7 @@ class POSFrame(ctk.CTkFrame):
         self.selected_category = "All"
         self.cat_buttons = {}
 
-        categories = ["All", "Indian Bread", "Main Course", "Paratha", "Starter", "Dessert", "Beverage"]
+        categories = ["All", "Parathas", "Indian Bread", "Rice", "Main Course", "Snacks", "Combo", "Veg Thali"]
         for idx, cat in enumerate(categories):
             btn = ctk.CTkButton(
                 self.cat_frame, text=cat, height=34, corner_radius=8,
