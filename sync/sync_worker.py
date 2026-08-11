@@ -84,6 +84,7 @@ class SyncWorker:
                 self.push_local_changes()
                 self.pull_remote_changes()
                 self.push_local_images()
+                self.pull_missing_images()
             except requests.RequestException as e:
                 print(f"[SyncWorker] Network error: {e}")
             except Exception as e:
@@ -155,6 +156,25 @@ class SyncWorker:
                     self._uploaded_images.add(item_id)
             except requests.RequestException:
                 pass
+
+    def pull_missing_images(self):
+        # Backfill for images referenced by items that were already synced
+        # (as rows) before this device ever had image-sync code, or before
+        # the other device had uploaded the file yet - those items' change
+        # events are already behind this device's sync cursor and will
+        # never replay, so this has to scan current state, not the stream.
+        conn = database.get_connection()
+        cursor = conn.cursor()
+        try:
+            cursor.execute("SELECT id, image_path FROM items WHERE image_path IS NOT NULL AND deleted_at IS NULL")
+            rows = cursor.fetchall()
+        finally:
+            conn.close()
+
+        for item_id, image_path in rows:
+            if item_id in self._uploaded_images:
+                continue
+            self._download_missing_image(item_id, image_path)
 
     def _download_missing_image(self, item_id, image_path):
         if not image_path:
