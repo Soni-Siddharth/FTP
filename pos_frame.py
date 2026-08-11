@@ -779,7 +779,6 @@ class POSFrame(ctk.CTkFrame):
         self.db_path = db_path
         self.logo_path = logo_path
         self.cart = []
-        self.selected_payment_method = "Cash"
         self.current_order_number = self.get_next_order_number()
 
         self.grid_columnconfigure(0, weight=3)
@@ -985,41 +984,12 @@ class POSFrame(ctk.CTkFrame):
         self.net_total_lbl = ctk.CTkLabel(checkout_panel, text="₹0.00", font=ctk.CTkFont(size=18, weight="bold"), text_color="#1b4332")
         self.net_total_lbl.grid(row=1, column=1, padx=12, pady=(8, 10), sticky="e")
 
-        ctk.CTkLabel(checkout_panel, text="Payment Method", font=ctk.CTkFont(size=12, weight="bold"), text_color="#64748b").grid(row=2, column=0, columnspan=2, padx=12, pady=(5, 4), sticky="w")
-
-        pay_frame = ctk.CTkFrame(checkout_panel, fg_color="transparent")
-        pay_frame.grid(row=3, column=0, columnspan=2, padx=12, pady=(0, 12), sticky="ew")
-        pay_frame.grid_columnconfigure((0, 1), weight=1)
-
-        self.btn_pay_cash = ctk.CTkButton(
-            pay_frame, text="💵 Cash", height=36, corner_radius=8,
-            fg_color="#1b4332", text_color="#ffffff", font=ctk.CTkFont(weight="bold"),
-            command=lambda: self.set_payment_method("Cash")
-        )
-        self.btn_pay_cash.grid(row=0, column=0, padx=(0, 4), sticky="ew")
-
-        self.btn_pay_upi = ctk.CTkButton(
-            pay_frame, text="📱 UPI", height=36, corner_radius=8,
-            fg_color="#ffffff", text_color="#64748b", border_width=1, border_color="#cbd5e1", font=ctk.CTkFont(weight="bold"),
-            command=lambda: self.set_payment_method("UPI")
-        )
-        self.btn_pay_upi.grid(row=0, column=1, padx=(4, 0), sticky="ew")
-
         self.checkout_btn = ctk.CTkButton(
             self.right_container, text="Print Bill & Complete", height=42, corner_radius=10,
             fg_color="#16a34a", hover_color="#15803d", font=ctk.CTkFont(size=14, weight="bold"),
             command=self.checkout
         )
         self.checkout_btn.grid(row=3, column=0, padx=12, pady=(0, 12), sticky="ew")
-
-    def set_payment_method(self, method):
-        self.selected_payment_method = method
-        if method == "Cash":
-            self.btn_pay_cash.configure(fg_color="#1b4332", text_color="#ffffff", border_width=0)
-            self.btn_pay_upi.configure(fg_color="#ffffff", text_color="#64748b", border_width=1)
-        else:
-            self.btn_pay_upi.configure(fg_color="#1b4332", text_color="#ffffff", border_width=0)
-            self.btn_pay_cash.configure(fg_color="#ffffff", text_color="#64748b", border_width=1)
 
     def add_to_cart(self, item, plate_type):
         price = item['price_full'] if plate_type in ('Full', 'Single') else item['price_half']
@@ -1094,7 +1064,7 @@ class POSFrame(ctk.CTkFrame):
             cursor.execute("""
             INSERT INTO orders (id, order_number, customer_name, customer_phone, customer_address, subtotal, discount, total, date_time, payment_method)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (order_uuid, order_number, name, phone, address, subtotal, 0, subtotal, date_time_str, self.selected_payment_method))
+            """, (order_uuid, order_number, name, phone, address, subtotal, 0, subtotal, date_time_str, "Pending"))
 
             database.record_change(cursor, 'orders', order_uuid, 'INSERT', database.row_as_dict(cursor, 'orders', order_uuid))
 
@@ -1137,7 +1107,7 @@ class POSFrame(ctk.CTkFrame):
         lines.append("=" * width)
         lines.append(f"Order #: {order_number:04d}")
         lines.append(f"Date/Time: {date_time}")
-        lines.append(f"Payment Method: {self.selected_payment_method}")
+        lines.append("Payment: Pending (to be collected)")
         lines.append("-" * width)
         lines.append(f"Customer: {name}")
         if phone:

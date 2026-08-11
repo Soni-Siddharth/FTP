@@ -20,7 +20,7 @@ pool: Optional[asyncpg.Pool] = None
 # Bump LATEST_VERSION (env var, no redeploy needed) each time a new
 # installer is published to server/releases/. Clients compare this against
 # their own bundled version.py to decide whether to show "Update Available".
-LATEST_VERSION = os.environ.get("LATEST_VERSION", "1.0.2")
+LATEST_VERSION = os.environ.get("LATEST_VERSION", "1.0.3")
 RELEASES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "releases")
 INSTALLER_FILENAME = "FarmToPlate_Setup.exe"
 

@@ -297,7 +297,7 @@ class DashboardFrame(ctk.CTkFrame):
     def setup_kpis(self):
         self.rev_card = self.create_card(0, "💵 Total Revenue", "₹0.00", "#10b981")
         self.orders_card = self.create_card(1, "🛒 Total Orders", "0", "#3b82f6")
-        self.cash_upi_card = self.create_card(2, "💳 Cash vs UPI", "💵 0 | 📱 0", "#16a34a")
+        self.cash_upi_card = self.create_card(2, "💳 Payments", "💵 0 | 📱 0 | ⏳ 0", "#16a34a")
         self.tiffin_card = self.create_card(3, "🍱 Active Tiffins", "0", "#8b5cf6")
 
     def create_card(self, col, title, value, accent_color):
@@ -335,7 +335,7 @@ class DashboardFrame(ctk.CTkFrame):
         # Cash vs UPI Breakdown
         cursor.execute("SELECT payment_method, COUNT(*) FROM orders GROUP BY payment_method")
         pay_rows = cursor.fetchall()
-        pay_summary = {"Cash": 0, "UPI": 0}
+        pay_summary = {"Cash": 0, "UPI": 0, "Pending": 0}
         for pr in pay_rows:
             if pr[0] in pay_summary:
                 pay_summary[pr[0]] = pr[1]
@@ -346,7 +346,7 @@ class DashboardFrame(ctk.CTkFrame):
 
         self.rev_card.configure(text=f"₹{rev:,.2f}")
         self.orders_card.configure(text=str(orders_cnt))
-        self.cash_upi_card.configure(text=f"💵 {pay_summary['Cash']} | 📱 {pay_summary['UPI']}")
+        self.cash_upi_card.configure(text=f"💵 {pay_summary['Cash']} | 📱 {pay_summary['UPI']} | ⏳ {pay_summary['Pending']}")
         self.tiffin_card.configure(text=str(tiffin_cnt))
 
         # Chart Render

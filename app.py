@@ -324,6 +324,7 @@ from pos_frame import POSFrame
 from items_frame import ItemsFrame
 from tiffin_frame import TiffinFrame
 from dashboard_frame import DashboardFrame
+from orders_frame import OrdersFrame
 from sync.sync_worker import SyncWorker
 
 ctk.set_appearance_mode("Light")
@@ -411,9 +412,10 @@ class CloudKitchenApp(ctk.CTk):
 
         # Sidebar Nav Buttons
         self.btn_dash = self.create_nav_button("📊  Dashboard", "DASHBOARD", row=1)
-        self.btn_pos = self.create_nav_button("🛒  POS Orders", "POS", row=2)
-        self.btn_items = self.create_nav_button("🍲  Menu Items", "ITEMS", row=3)
-        self.btn_tiffin = self.create_nav_button("🍱  Tiffin Services", "TIFFIN", row=4)
+        self.btn_orders = self.create_nav_button("📋  Orders", "ORDERS", row=2)
+        self.btn_pos = self.create_nav_button("🛒  POS Orders", "POS", row=3)
+        self.btn_items = self.create_nav_button("🍲  Menu Items", "ITEMS", row=4)
+        self.btn_tiffin = self.create_nav_button("🍱  Tiffin Services", "TIFFIN", row=5)
 
         # Update Footer
         update_footer = ctk.CTkFrame(self.sidebar_frame, fg_color="transparent")
@@ -449,6 +451,7 @@ class CloudKitchenApp(ctk.CTk):
 
         self.frames = {
             "DASHBOARD": DashboardFrame(self.content_container, logo_path=self.logo_image_path),
+            "ORDERS": OrdersFrame(self.content_container, logo_path=self.logo_image_path),
             "POS": POSFrame(self.content_container, logo_path=self.logo_image_path),
             "ITEMS": ItemsFrame(self.content_container, logo_path=self.logo_image_path),
             "TIFFIN": TiffinFrame(self.content_container, logo_path=self.logo_image_path)
@@ -460,6 +463,7 @@ class CloudKitchenApp(ctk.CTk):
     def select_frame(self, name):
         buttons = {
             "DASHBOARD": self.btn_dash,
+            "ORDERS": self.btn_orders,
             "POS": self.btn_pos,
             "ITEMS": self.btn_items,
             "TIFFIN": self.btn_tiffin
@@ -476,6 +480,8 @@ class CloudKitchenApp(ctk.CTk):
                 frame.grid(row=0, column=0, sticky="nsew")
                 if hasattr(frame, "load_items"):
                     frame.load_items()
+                elif hasattr(frame, "load_orders"):
+                    frame.load_orders()
                 elif hasattr(frame, "load_subscriptions"):
                     frame.load_subscriptions()
                 elif hasattr(frame, "load_data"):

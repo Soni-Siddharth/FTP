@@ -97,7 +97,7 @@ def init_db():
         discount REAL DEFAULT 0,
         total REAL NOT NULL,
         date_time TEXT NOT NULL,
-        payment_method TEXT DEFAULT 'Cash',
+        payment_method TEXT DEFAULT 'Pending',
         updated_at TEXT NOT NULL DEFAULT (datetime('now')),
         deleted_at TEXT,
         version INTEGER DEFAULT 1
