@@ -847,13 +847,23 @@ class POSFrame(ctk.CTkFrame):
         self.cust_address.grid(row=1, column=2, padx=8, pady=(2, 10), sticky="ew")
 
     def setup_categories(self):
-        self.cat_frame = ctk.CTkScrollableFrame(self.left_container, orientation="horizontal", height=45, fg_color="transparent")
-        self.cat_frame.grid(row=1, column=0, pady=(0, 10), sticky="ew")
+        cat_row = ctk.CTkFrame(self.left_container, fg_color="transparent")
+        cat_row.grid(row=1, column=0, pady=(0, 10), sticky="ew")
+        cat_row.grid_columnconfigure(0, weight=1)
+
+        self.cat_frame = ctk.CTkScrollableFrame(cat_row, orientation="horizontal", height=45, fg_color="transparent")
+        self.cat_frame.grid(row=0, column=0, sticky="ew")
+
+        ctk.CTkButton(
+            cat_row, text="+ Custom Item", height=34, width=130, corner_radius=8,
+            fg_color="#d97706", hover_color="#b45309", font=ctk.CTkFont(size=12, weight="bold"),
+            command=self.open_custom_item_dialog
+        ).grid(row=0, column=1, padx=(8, 0))
 
         self.selected_category = "All"
         self.cat_buttons = {}
 
-        categories = ["All", "Parathas", "Indian Bread", "Rice", "Main Course", "Snacks", "Combo", "Veg Thali"]
+        categories = ["All", "Parathas", "Indian Bread", "Rice", "Main Course", "Snacks", "Combo", "Veg Thali", "Custom"]
         for idx, cat in enumerate(categories):
             btn = ctk.CTkButton(
                 self.cat_frame, text=cat, height=34, corner_radius=8,
@@ -874,6 +884,93 @@ class POSFrame(ctk.CTkFrame):
             else:
                 btn.configure(fg_color="#ffffff", text_color="#526156")
         self.load_items()
+
+    def open_custom_item_dialog(self):
+        dialog = ctk.CTkToplevel(self)
+        dialog.title("Add Custom Item")
+        dialog.geometry("380x340")
+        dialog.configure(fg_color="#ffffff")
+        dialog.grab_set()
+        dialog.resizable(False, False)
+
+        ctk.CTkLabel(
+            dialog, text="Add Custom Item", font=ctk.CTkFont(size=16, weight="bold"), text_color="#1b4332"
+        ).pack(anchor="w", padx=20, pady=(20, 4))
+        ctk.CTkLabel(
+            dialog, text="For items a customer asks for that aren't on the menu yet.\nIt's saved permanently so anyone can order it again.",
+            font=ctk.CTkFont(size=11), text_color="#64748b", justify="left"
+        ).pack(anchor="w", padx=20, pady=(0, 14))
+
+        ctk.CTkLabel(dialog, text="Item Name", font=ctk.CTkFont(size=11, weight="bold"), text_color="#64748b").pack(anchor="w", padx=20)
+        name_entry = ctk.CTkEntry(dialog, placeholder_text="e.g., Extra Spicy Dal", height=36, corner_radius=8, fg_color="#f8fafc", border_color="#cbd5e1")
+        name_entry.pack(fill="x", padx=20, pady=(2, 10))
+
+        ctk.CTkLabel(dialog, text="Category", font=ctk.CTkFont(size=11, weight="bold"), text_color="#64748b").pack(anchor="w", padx=20)
+        categories = ["Custom", "Parathas", "Indian Bread", "Rice", "Main Course", "Snacks", "Combo", "Veg Thali"]
+        category_combo = ctk.CTkComboBox(dialog, values=categories, height=36, corner_radius=8, fg_color="#f8fafc", border_color="#cbd5e1")
+        category_combo.set("Custom")
+        category_combo.pack(fill="x", padx=20, pady=(2, 10))
+
+        ctk.CTkLabel(dialog, text="Price", font=ctk.CTkFont(size=11, weight="bold"), text_color="#64748b").pack(anchor="w", padx=20)
+        price_entry = ctk.CTkEntry(dialog, placeholder_text="0.00", height=36, corner_radius=8, fg_color="#f8fafc", border_color="#cbd5e1")
+        price_entry.pack(fill="x", padx=20, pady=(2, 14))
+
+        def submit():
+            name = name_entry.get().strip()
+            category = category_combo.get().strip() or "Custom"
+            price_str = price_entry.get().strip()
+
+            if not name:
+                messagebox.showerror("Error", "Please enter an item name.", parent=dialog)
+                return
+            try:
+                price = float(price_str)
+                if price <= 0:
+                    raise ValueError
+            except ValueError:
+                messagebox.showerror("Error", "Please enter a valid price.", parent=dialog)
+                return
+
+            try:
+                item = self.save_custom_item(name, category, price)
+            except sqlite3.IntegrityError:
+                messagebox.showerror("Error", "An item with this name already exists.", parent=dialog)
+                return
+
+            self.add_to_cart(item, 'Single')
+            dialog.destroy()
+
+        ctk.CTkButton(
+            dialog, text="Add to Order", height=40, corner_radius=10,
+            fg_color="#1b4332", hover_color="#2d6a4f", font=ctk.CTkFont(weight="bold"),
+            command=submit
+        ).pack(fill="x", padx=20, pady=(0, 8))
+
+        ctk.CTkButton(
+            dialog, text="Cancel", height=32, corner_radius=8,
+            fg_color="transparent", text_color="#64748b", hover_color="#f1f5f9",
+            command=dialog.destroy
+        ).pack(fill="x", padx=20)
+
+    def save_custom_item(self, name, category, price):
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        try:
+            item_id = database.new_id()
+            cursor.execute("""
+                INSERT INTO items (id, name, category, image_path, price_full, price_half, has_half_price)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (item_id, name, category, None, price, None, 0))
+            database.record_change(cursor, 'items', item_id, 'INSERT', database.row_as_dict(cursor, 'items', item_id))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+        self.load_items()
+        return {'id': item_id, 'name': name, 'price_full': price, 'price_half': None, 'has_half_price': 0}
 
     def setup_item_grid(self):
         self.item_area = ctk.CTkFrame(self.left_container, fg_color="transparent")
